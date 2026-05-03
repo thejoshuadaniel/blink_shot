@@ -10,7 +10,7 @@ class BlinkDetector {
 
   BlinkDetector({
     this.historyLength = 8,
-    this.openThreshold = 0.6,
+    this.openThreshold = 0.7,
     this.closedThreshold = 0.25,
   });
 

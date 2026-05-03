@@ -3,40 +3,22 @@ import 'package:flutter/material.dart';
 
 import 'blink_shot_controller.dart';
 
-/// A plug-and-play camera preview with optional blink detection.
+/// A camera preview widget with blink detection and auto-capture.
 ///
-/// This widget can be embedded into any Flutter widget tree and provides a
-/// ready-made camera experience similar to scanner widgets.
+/// This widget provides a ready-made camera experience with advanced features
+/// like face alignment detection and automatic photo capture on blink.
 ///
-/// Use standalone (without a controller) for basic capture:
-/// ```dart
-/// BlinkShotView(
-///   onCapture: (image) { /* handle image */ }
-/// )
-/// ```
-///
-/// Use with a controller for automatic blink detection and state management:
+/// Use with a controller for state management and blink detection:
 /// ```dart
 /// final controller = BlinkShotController(
 ///   config: BlinkShotConfig(autoCapture: true),
+///   onCapture: (file) { /* handle capture */ },
 /// );
 /// BlinkShotView(controller: controller)
 /// ```
 class BlinkShotView extends StatefulWidget {
-  /// Optional controller for managing state and blink detection.
-  final BlinkShotController? controller;
-
-  /// Called when a photo is successfully captured (standalone mode only).
-  final ValueChanged<XFile>? onCapture;
-
-  /// Called when camera initialization fails (standalone mode only).
-  final ValueChanged<Object>? onError;
-
-  /// Called when the camera has been initialized (standalone mode only).
-  final VoidCallback? onInitialized;
-
-  /// The lens direction used by the camera preview.
-  final CameraLensDirection initialCameraLensDirection;
+  /// Controller for managing state and blink detection.
+  final BlinkShotController controller;
 
   /// The label shown on the capture button.
   final String captureButtonLabel;
@@ -46,11 +28,7 @@ class BlinkShotView extends StatefulWidget {
 
   const BlinkShotView({
     super.key,
-    this.controller,
-    this.onCapture,
-    this.onError,
-    this.onInitialized,
-    this.initialCameraLensDirection = CameraLensDirection.front,
+    required this.controller,
     this.captureButtonLabel = 'Capture',
     this.instructionText = 'Align your face in the frame and tap capture.',
   });
@@ -60,29 +38,18 @@ class BlinkShotView extends StatefulWidget {
 }
 
 class _BlinkShotViewState extends State<BlinkShotView> {
-  CameraController? _localController;
   Future<void>? _initializeFuture;
-  bool _isCapturing = false;
-  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    if (widget.controller == null) {
-      _initializeFuture = _initializeCamera();
-    } else {
-      _initializeFuture = widget.controller!.initialize();
-      widget.controller!.addListener(_onControllerChanged);
-    }
+    _initializeFuture = widget.controller.initialize();
+    widget.controller.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
-    if (widget.controller != null) {
-      widget.controller!.removeListener(_onControllerChanged);
-    } else {
-      _localController?.dispose();
-    }
+    widget.controller.removeListener(_onControllerChanged);
     super.dispose();
   }
 
@@ -92,90 +59,33 @@ class _BlinkShotViewState extends State<BlinkShotView> {
     }
   }
 
-  Future<void> _initializeCamera() async {
-    try {
-      final cameras = await availableCameras();
-      if (cameras.isEmpty) {
-        throw StateError('No cameras available');
-      }
-      final camera = cameras.firstWhere(
-        (camera) => camera.lensDirection == widget.initialCameraLensDirection,
-        orElse: () => cameras.first,
-      );
-      _localController = CameraController(
-        camera,
-        ResolutionPreset.high,
-        enableAudio: false,
-      );
-      await _localController!.initialize();
-      widget.onInitialized?.call();
-    } catch (exception) {
-      _errorMessage = exception.toString();
-      widget.onError?.call(exception);
-    }
-  }
-
-  Future<void> _capturePhoto() async {
-    final controller = widget.controller?.cameraController ?? _localController;
-    if (controller == null || !controller.value.isInitialized) {
-      return;
-    }
-
-    setState(() {
-      _isCapturing = true;
-    });
-
-    try {
-      final image = await controller.takePicture();
-      if (widget.controller != null) {
-        widget.controller!.capture();
-      } else {
-        widget.onCapture?.call(image);
-      }
-    } catch (exception) {
-      widget.onError?.call(exception);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isCapturing = false;
-        });
-      }
-    }
-  }
-
   CameraController? _getActiveController() {
-    return widget.controller?.cameraController ?? _localController;
+    return widget.controller.cameraController;
   }
 
   String _getStatusText() {
-    if (widget.controller != null) {
-      switch (widget.controller!.state) {
-        case BlinkShotState.initializing:
-          return 'Initializing camera...';
-        case BlinkShotState.ready:
-          return widget.instructionText;
-        case BlinkShotState.capturing:
-          return 'Capturing...';
-        case BlinkShotState.paused:
-          return 'Paused';
-        case BlinkShotState.error:
-          return 'Error: ${widget.controller!.error}';
-        case BlinkShotState.disposed:
-          return 'Camera is disposed';
-      }
+    switch (widget.controller.state) {
+      case BlinkShotState.initializing:
+        return 'Initializing camera...';
+      case BlinkShotState.ready:
+        return widget.instructionText;
+      case BlinkShotState.capturing:
+        return 'Capturing...';
+      case BlinkShotState.paused:
+        return 'Paused';
+      case BlinkShotState.error:
+        return 'Error: ${widget.controller.error}';
+      case BlinkShotState.disposed:
+        return 'Camera is disposed';
     }
-    return widget.instructionText;
   }
 
   bool _isReady() {
-    if (widget.controller != null) {
-      return widget.controller!.isReady;
-    }
-    return _localController != null && _localController!.value.isInitialized;
+    return widget.controller.isReady;
   }
 
   Widget _buildOverlay() {
-    final isAligned = widget.controller?.isFaceAligned ?? false;
+    final isAligned = widget.controller.isFaceAligned;
     final borderColor = isAligned
         ? Colors.green.withValues(alpha: 0.9)
         : Colors.white.withValues(alpha: 0.8);
@@ -198,21 +108,10 @@ class _BlinkShotViewState extends State<BlinkShotView> {
     return FutureBuilder<void>(
       future: _initializeFuture,
       builder: (context, snapshot) {
-        if (_errorMessage != null && widget.controller == null) {
+        if (widget.controller.state == BlinkShotState.error) {
           return Center(
             child: Text(
-              'Camera error: $_errorMessage',
-              style: const TextStyle(color: Colors.red),
-              textAlign: TextAlign.center,
-            ),
-          );
-        }
-
-        if (widget.controller != null &&
-            widget.controller!.state == BlinkShotState.error) {
-          return Center(
-            child: Text(
-              'Camera error: ${widget.controller!.error}',
+              'Camera error: ${widget.controller.error}',
               style: const TextStyle(color: Colors.red),
               textAlign: TextAlign.center,
             ),
@@ -247,9 +146,8 @@ class _BlinkShotViewState extends State<BlinkShotView> {
                   ),
                 ),
               ),
-              if (widget.controller?.config.showDefaultOverlay ?? false)
-                _buildOverlay(),
-              if (widget.controller?.config.showDefaultStatusText ?? true)
+              if (widget.controller.config.showDefaultOverlay) _buildOverlay(),
+              if (widget.controller.config.showDefaultStatusText)
                 Positioned(
                   top: 16,
                   left: 16,
@@ -271,18 +169,14 @@ class _BlinkShotViewState extends State<BlinkShotView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_isCapturing ||
-                        (widget.controller?.state == BlinkShotState.capturing))
+                    if (widget.controller.state == BlinkShotState.capturing)
                       const CircularProgressIndicator(color: Colors.white),
                     const SizedBox(height: 12),
-                    if (widget.controller == null ||
-                        !widget.controller!.config.autoCapture)
+                    if (!widget.controller.config.autoCapture)
                       SizedBox(
                         width: double.infinity,
                         child: ElevatedButton(
-                          onPressed: _isReady() && !_isCapturing
-                              ? _capturePhoto
-                              : null,
+                          onPressed: _isReady() ? () => widget.controller.capture() : null,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.white,
                             foregroundColor: Colors.black,

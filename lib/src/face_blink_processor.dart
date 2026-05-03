@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:logging/logging.dart';
 
 import 'blink_detector.dart';
 
@@ -9,6 +10,7 @@ import 'blink_detector.dart';
 /// This processor combines ML Kit face detection with blink detection logic
 /// to provide a complete pipeline from camera frames to blink events.
 class FaceBlinkProcessor {
+  final Logger _logger = Logger('blink_shot.FaceBlinkProcessor');
   final FaceDetector _faceDetector;
   final BlinkDetector _blinkDetector;
   final bool _enableAlignment;
@@ -17,15 +19,15 @@ class FaceBlinkProcessor {
   FaceBlinkProcessor({
     required BlinkDetector blinkDetector,
     bool enableAlignment = true,
-  })  : _blinkDetector = blinkDetector,
-        _enableAlignment = enableAlignment,
-        _faceDetector = FaceDetector(
-          options: FaceDetectorOptions(
-            enableClassification: true,
-            enableTracking: true,
-            performanceMode: FaceDetectorMode.fast,
-          ),
-        );
+  }) : _blinkDetector = blinkDetector,
+       _enableAlignment = enableAlignment,
+       _faceDetector = FaceDetector(
+         options: FaceDetectorOptions(
+           enableClassification: true,
+           enableTracking: true,
+           performanceMode: FaceDetectorMode.fast,
+         ),
+       );
 
   /// Process an InputImage frame to detect blinks and optional face alignment.
   ///
@@ -39,24 +41,26 @@ class FaceBlinkProcessor {
 
     try {
       final faces = await _faceDetector.processImage(inputImage);
-      
+
       if (faces.isEmpty) {
-        print('[FaceBlinkProcessor] No faces detected');
+        _logger.fine('[FaceBlinkProcessor] No faces detected');
         return FaceBlinkResult(blinkDetected: false, faceDetected: false);
       }
 
-      print('[FaceBlinkProcessor] Detected ${faces.length} face(s)');
+      _logger.fine('[FaceBlinkProcessor] Detected ${faces.length} face(s)');
 
       final face = faces.first;
-      print('[FaceBlinkProcessor] Eye probabilities - Left: ${face.leftEyeOpenProbability}, Right: ${face.rightEyeOpenProbability}');
-      
+      _logger.fine(
+        '[FaceBlinkProcessor] Eye probabilities - Left: ${face.leftEyeOpenProbability}, Right: ${face.rightEyeOpenProbability}',
+      );
+
       _blinkDetector.add(
         face.leftEyeOpenProbability,
         face.rightEyeOpenProbability,
       );
 
       final blinkDetected = _blinkDetector.didBlink;
-      print('[FaceBlinkProcessor] Blink detected: $blinkDetected');
+      _logger.fine('[FaceBlinkProcessor] Blink detected: $blinkDetected');
 
       if (!_enableAlignment) {
         return FaceBlinkResult(
@@ -68,7 +72,7 @@ class FaceBlinkProcessor {
 
       final meta = inputImage.metadata;
       if (meta == null) {
-        print('[FaceBlinkProcessor] InputImage metadata is null');
+        _logger.fine('[FaceBlinkProcessor] InputImage metadata is null');
         return FaceBlinkResult(
           blinkDetected: blinkDetected,
           faceDetected: true,
@@ -77,7 +81,9 @@ class FaceBlinkProcessor {
       }
 
       final alignmentResult = _checkAlignment(face, meta);
-      print('[FaceBlinkProcessor] Face alignment - Centered: ${alignmentResult.isCentered}, Close: ${alignmentResult.isClose}, Angles OK: ${alignmentResult.isAligned}');
+      _logger.fine(
+        '[FaceBlinkProcessor] Face alignment - Centered: ${alignmentResult.isCentered}, Close: ${alignmentResult.isClose}, Angles OK: ${alignmentResult.isAligned}',
+      );
 
       return FaceBlinkResult(
         blinkDetected: blinkDetected && alignmentResult.isAligned,
@@ -86,8 +92,12 @@ class FaceBlinkProcessor {
         alignmentResult: alignmentResult,
       );
     } catch (e) {
-      print('[FaceBlinkProcessor] Error processing frame: $e');
-      return FaceBlinkResult(blinkDetected: false, error: true, errorMessage: e.toString());
+      _logger.severe('[FaceBlinkProcessor] Error processing frame: $e');
+      return FaceBlinkResult(
+        blinkDetected: false,
+        error: true,
+        errorMessage: e.toString(),
+      );
     } finally {
       _isBusy = false;
     }

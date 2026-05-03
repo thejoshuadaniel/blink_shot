@@ -18,9 +18,15 @@ description: A Flutter package for blink detection and Blink Shot photo flow.
 # of the product and file versions while build-number is used as the build suffix.
 version: 1.0.0+1
 
-homepage: https://github.com/your-org/blink_shot
-repository: https://github.com/your-org/blink_shot
-issue_tracker: https://github.com/your-org/blink_shot/issues
+homepage: https://github.com/thejoshuadaniel/blink_shot
+repository: https://github.com/thejoshuadaniel/blink_shot
+issue_tracker: https://github.com/thejoshuadaniel/blink_shot/issues
+documentation: https://github.com/thejoshuadaniel/blink_shot#readme
+topics:
+  - camera
+  - machine-learning
+  - face-detection
+  - ml-kit
 
 environment:
   sdk: '>=3.11.0 <4.0.0'
@@ -38,6 +44,7 @@ dependencies:
   camera: ^0.10.0+5
   google_mlkit_face_detection: ^0.10.0
   google_mlkit_commons: ^0.7.0
+  logging: ^1.2.0
 
 dev_dependencies:
   flutter_test:

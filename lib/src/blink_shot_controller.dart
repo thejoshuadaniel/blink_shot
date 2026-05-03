@@ -5,6 +5,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_commons/google_mlkit_commons.dart';
+import 'package:logging/logging.dart';
 
 import 'blink_detector.dart';
 import 'face_blink_processor.dart';
@@ -82,6 +83,8 @@ class BlinkShotController extends ChangeNotifier {
   final OnError? onError;
   final OnStateChanged? onStateChanged;
 
+  final Logger _logger = Logger('blink_shot.BlinkShotController');
+
   CameraController? _cameraController;
   late BlinkDetector _blinkDetector;
   late FaceBlinkProcessor _faceBlinkProcessor;
@@ -153,10 +156,10 @@ class BlinkShotController extends ChangeNotifier {
   Future<void> _initializeCamera() async {
     try {
       _setState(BlinkShotState.initializing);
-      print('[BlinkShotController] Starting initialization...');
+      _logger.fine('[BlinkShotController] Starting initialization...');
 
       final cameras = await availableCameras();
-      print('[BlinkShotController] Found ${cameras.length} cameras');
+      _logger.fine('[BlinkShotController] Found ${cameras.length} cameras');
 
       if (cameras.isEmpty) {
         throw StateError('No cameras available on this device');
@@ -167,7 +170,7 @@ class BlinkShotController extends ChangeNotifier {
         orElse: () => cameras.first,
       );
 
-      print(
+      _logger.fine(
         '[BlinkShotController] Selected camera: ${camera.name}, direction: ${camera.lensDirection}',
       );
 
@@ -180,11 +183,13 @@ class BlinkShotController extends ChangeNotifier {
             : ImageFormatGroup.bgra8888,
       );
 
-      print(
+      _logger.fine(
         '[BlinkShotController] Camera settings: resolution=medium, format=${Platform.isAndroid ? 'nv21' : 'bgra8888'}',
       );
 
-      print('[BlinkShotController] CameraController created, initializing...');
+      _logger.fine(
+        '[BlinkShotController] CameraController created, initializing...',
+      );
 
       await _cameraController!.initialize().timeout(
         const Duration(seconds: 20),
@@ -193,19 +198,19 @@ class BlinkShotController extends ChangeNotifier {
         ),
       );
 
-      print('[BlinkShotController] Camera initialized successfully');
+      _logger.fine('[BlinkShotController] Camera initialized successfully');
 
       // Start processing image stream
-      print('[BlinkShotController] Starting image stream...');
+      _logger.fine('[BlinkShotController] Starting image stream...');
       _cameraController!.startImageStream(_processImageFrame);
 
-      print('[BlinkShotController] Image stream started');
+      _logger.fine('[BlinkShotController] Image stream started');
 
       _setState(BlinkShotState.ready);
       notifyListeners();
-      print('[BlinkShotController] Initialization complete - READY');
+      _logger.fine('[BlinkShotController] Initialization complete - READY');
     } catch (e) {
-      print('[BlinkShotController] Initialization error: $e');
+      _logger.severe('[BlinkShotController] Initialization error: $e');
       _initializationFuture = null;
       _setError(e);
       rethrow;
@@ -228,14 +233,16 @@ class BlinkShotController extends ChangeNotifier {
     try {
       final inputImage = _inputImageFromCameraImage(image);
       if (inputImage == null) {
-        print('[BlinkShotController] InputImage conversion returned null');
+        _logger.warning(
+          '[BlinkShotController] InputImage conversion returned null',
+        );
         return;
       }
 
       final result = await _faceBlinkProcessor.processFrame(inputImage);
 
       if (result.faceDetected) {
-        print(
+        _logger.fine(
           '[BlinkShotController] Face detected - Blink: ${result.blinkDetected}, Aligned: ${result.alignmentResult?.isAligned}',
         );
         _isFaceAligned = result.alignmentResult?.isAligned ?? false;
@@ -244,7 +251,7 @@ class BlinkShotController extends ChangeNotifier {
       }
 
       if (result.blinkDetected && !_isDisposed && config.autoCapture) {
-        print(
+        _logger.fine(
           '[BlinkShotController] Blink detected! Triggering auto-capture...',
         );
         await _triggerCapture();
@@ -254,7 +261,7 @@ class BlinkShotController extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      print('[BlinkShotController] Frame processing error: $e');
+      _logger.severe('[BlinkShotController] Frame processing error: $e');
       if (!_isDisposed) {
         _setError(e);
       }
@@ -295,34 +302,36 @@ class BlinkShotController extends ChangeNotifier {
     }
 
     if (rotation == null) {
-      print('[BlinkShotController] Rotation is null - cannot process frame');
+      _logger.warning(
+        '[BlinkShotController] Rotation is null - cannot process frame',
+      );
       return null;
     }
 
     final format = InputImageFormatValue.fromRawValue(image.format.raw);
     if (format == null) {
-      print(
+      _logger.warning(
         '[BlinkShotController] Format is null - got raw: ${image.format.raw}',
       );
       return null;
     }
 
     if (Platform.isAndroid && format != InputImageFormat.nv21) {
-      print(
+      _logger.warning(
         '[BlinkShotController] [Android] Expected nv21 but got: ${format.name}',
       );
       return null;
     }
 
     if (Platform.isIOS && format != InputImageFormat.bgra8888) {
-      print(
+      _logger.warning(
         '[BlinkShotController] [iOS] Expected bgra8888 but got: ${format.name}',
       );
       return null;
     }
 
     if (image.planes.length != 1) {
-      print(
+      _logger.warning(
         '[BlinkShotController] Expected 1 plane but got ${image.planes.length}',
       );
       return null;
@@ -426,24 +435,24 @@ class BlinkShotController extends ChangeNotifier {
 
   Future<void> _triggerCapture() async {
     if (_state == BlinkShotState.capturing) {
-      print('[BlinkShotController] Already capturing, skipping...');
+      _logger.fine('[BlinkShotController] Already capturing, skipping...');
       return;
     }
 
     try {
       _setState(BlinkShotState.capturing);
-      print('[BlinkShotController] Capturing photo...');
+      _logger.fine('[BlinkShotController] Capturing photo...');
 
       final file = await _cameraController!.takePicture();
-      print('[BlinkShotController] Photo captured: ${file.path}');
+      _logger.fine('[BlinkShotController] Photo captured: ${file.path}');
 
       _blinkDetector.reset();
       onCapture?.call(file);
       _setState(BlinkShotState.ready);
 
-      print('[BlinkShotController] Capture complete');
+      _logger.fine('[BlinkShotController] Capture complete');
     } catch (e) {
-      print('[BlinkShotController] Capture error: $e');
+      _logger.severe('[BlinkShotController] Capture error: $e');
       _setError(e);
     } finally {
       notifyListeners();
@@ -457,14 +466,14 @@ class BlinkShotController extends ChangeNotifier {
 
   void _setState(BlinkShotState newState) {
     if (_state != newState) {
-      print('[BlinkShotController] State changed: $_state → $newState');
+      _logger.fine('[BlinkShotController] State changed: $_state → $newState');
       _state = newState;
       onStateChanged?.call(_state);
     }
   }
 
   void _setError(Object error) {
-    print('[BlinkShotController] ERROR: $error');
+    _logger.severe('[BlinkShotController] ERROR: $error');
     _errorObject = error;
     _setState(BlinkShotState.error);
     onError?.call(error);
@@ -475,7 +484,7 @@ class BlinkShotController extends ChangeNotifier {
 
   @override
   void dispose() {
-    print('[BlinkShotController] Dispose called');
+    _logger.fine('[BlinkShotController] Dispose called');
     try {
       if (_cameraController?.value.isStreamingImages ?? false) {
         _cameraController?.stopImageStream();
@@ -483,7 +492,7 @@ class BlinkShotController extends ChangeNotifier {
       _faceBlinkProcessor.dispose();
       _cameraController?.dispose();
     } catch (e) {
-      print('[BlinkShotController] Error during dispose: $e');
+      _logger.warning('[BlinkShotController] Error during dispose: $e');
     }
     _initializationFuture = null;
     _isDisposed = true;

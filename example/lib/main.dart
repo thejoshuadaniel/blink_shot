@@ -41,7 +41,7 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
     _controller = BlinkShotController(
       config: const BlinkShotConfig(),
       onCapture: (file) {
-        print('[Example] Image captured: ${file.path}');
+        debugPrint('[Example] Image captured: ${file.path}');
         setState(() {
           _status = 'Image captured: ${file.name}';
           _imagePath = file.path;
@@ -49,13 +49,13 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
         });
       },
       onError: (error) {
-        print('[Example] Controller error: $error');
+        debugPrint('[Example] Controller error: $error');
         setState(() {
           _status = 'Error: $error';
         });
       },
       onStateChanged: (state) {
-        print('[Example] Controller state changed: $state');
+        debugPrint('[Example] Controller state changed: $state');
         setState(() {
           _status = switch (state) {
             BlinkShotState.initializing => 'Initializing camera...',
@@ -87,8 +87,8 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
             Expanded(
               child: BlinkShotView(
                 controller: _controller,
-                instructionText: 'Position your face in the frame',
-                captureButtonLabel: 'Take Photo',
+                instructionText: 'Position your face in the frame', // Optional custom instruction text
+                captureButtonLabel: 'Take Photo', // Optional Custom button label
               ),
             ),
             Container(
